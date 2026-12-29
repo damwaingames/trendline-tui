@@ -160,9 +160,11 @@ def test_a_double_click_on_a_day_does_not_also_pick_a_type(drive, data_dir):
 
     async def steps(pilot):
         await pilot.press("4")
-        week = pilot.app.screen.query_one("#week").region
-        last = (week.x + 14, week.y + 7)
-        pilot.app.screen.query_one("#week").move_cursor(row=6, column=1)
+        week = pilot.app.screen.query_one("#week")
+        # Dates are wider when some are in another year.
+        dates = week.ordered_columns[0].get_render_width(week)
+        last = (week.region.x + dates + 1, week.region.y + 7)
+        week.move_cursor(row=6, column=1)
         await press_mouse(pilot, *last)
         assert pilot.app.screen.query_one(OptionList).region.contains(*last)
         await press_mouse(pilot, *last)
