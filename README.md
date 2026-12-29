@@ -6,6 +6,8 @@ Standard formulas guess your TDEE from averages, and for some people the guess i
 
 You still log meals in another app, such as MacroFactor. trendline only needs each day's totals. Everything stays in one file on your computer, with no account.
 
+If you'd rather not use a terminal, [trendline on the web](https://trendline.damwaingames.co.uk) does the same in your browser. It works on phones too, and keeps what you log on your device. The two don't sync, but you can move your entries and breaks between them in a CSV file.
+
 ## Install
 
 trendline needs Python 3.15. [uv](https://docs.astral.sh/uv/getting-started/installation/) is the easiest way to install it, because it downloads the right Python if you don't have it:
