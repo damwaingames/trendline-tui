@@ -213,7 +213,12 @@ class Store:
             self._db.execute("DELETE FROM changed_day WHERE type = ?", [name])
             self.save_profile(profile)
 
-    def save(self, *entries: Entry, removing: Iterable[Entry] = ()) -> None:
+    def save(
+        self,
+        *entries: Entry,
+        removing: Iterable[Entry] = (),
+        breaks: Iterable[Break] = (),
+    ) -> None:
         """Make all of the changes or none. Saving overwrites any match."""
         with self._db:
             for entry in removing:
@@ -227,4 +232,8 @@ class Store:
                     f"INSERT OR REPLACE INTO {entry.table} ({', '.join(row)}) "
                     f"VALUES ({', '.join(f':{name}' for name in row)})",
                     row,
+                )
+            for rest in breaks:
+                self._db.execute(
+                    "INSERT INTO break VALUES (?, ?)", [day.isoformat() for day in rest]
                 )

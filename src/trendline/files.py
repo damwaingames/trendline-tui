@@ -25,13 +25,18 @@ from trendline.entries import (
     possible_date,
     read_date,
 )
+from trendline.planning import overlapping, possible_break
 from trendline.profile import CM_PER, KG_PER
 from trendline.store import Store
+from trendline.targets import Break
 
 DAILY = (WeighIn, Food, Measurements)
 BODY_FAT = ("body_fat", "body_fat_method", "body_fat_device")
 AMOUNTS = [name for kind in DAILY for name in kind.model_fields if name != "date"]
 COLUMNS = ["date", *AMOUNTS, *BODY_FAT]
+# A break's last day, on the row for its first. It's only written if there are any
+# breaks, as 0.6.0 and older refuse it.
+BREAK_UNTIL = "break_until"
 
 # This one has dozens of columns, so the ones not stored here are skipped.
 MIXED_SHEET = "Micronutrients"
@@ -77,11 +82,21 @@ class Column(NamedTuple):
     factor: float = 1
 
 
-def read(path: Path) -> tuple[list[Entry], list[Unsourced], list[BodyFat]]:
-    """The entries, the readings with no source, and the body sheet's estimates."""
+class Contents(NamedTuple):
+    """What's in a file."""
+
+    entries: list[Entry]
+    unsourced: list[Unsourced]
+    # The body sheet's.
+    estimates: list[BodyFat]
+    breaks: list[Break]
+
+
+def read(path: Path) -> Contents:
     entries: dict[tuple, Entry] = {}
     unsourced: list[Unsourced] = []
     estimates: list[BodyFat] = []
+    breaks: list[Break] = []
     for where, title, header, rows in _tables(path):
         try:
             columns = [
@@ -97,7 +112,15 @@ def read(path: Path) -> tuple[list[Entry], list[Unsourced], list[BodyFat]]:
         seen = set()
         for line, row in enumerate(rows, 2):
             try:
-                for item in _entries(columns, row):
+                for item in _items(columns, row):
+                    if isinstance(item, Break):
+                        if other := overlapping(item, breaks):
+                            raise ValueError(
+                                f"that break overlaps the file's one from {other.first} "
+                                f"to {other.last}"
+                            )
+                        breaks.append(item)
+                        continue
                     key = item.key if isinstance(item, Entry) else (item.date,)
                     if key in seen:
                         raise ValueError(f"{item.date} is already in this file")
@@ -113,7 +136,7 @@ def read(path: Path) -> tuple[list[Entry], list[Unsourced], list[BodyFat]]:
                         entries[key] = item.onto(other)
             except ValueError as error:
                 raise FileProblem(f"{where}, row {line}: {explain(error)}") from None
-    return list(entries.values()), sorted(unsourced), estimates
+    return Contents(list(entries.values()), sorted(unsourced), estimates, breaks)
 
 
 class Changes(NamedTuple):
@@ -143,6 +166,29 @@ def changes(entries: list[Entry], store: Store) -> Changes:
             found.filled[entry.key] = filled
         if replaced != filled:
             found.replaced[entry.key] = replaced
+    return found
+
+
+class BreakChanges(NamedTuple):
+    """What importing some breaks would change. Saved ones always stay as they are."""
+
+    added: list[Break]
+    # Each one that's left out, and the saved one it overlaps.
+    clashes: list[tuple[Break, Break]]
+    # Ones that are saved already.
+    known: list[Break]
+
+
+def break_changes(breaks: list[Break], store: Store) -> BreakChanges:
+    saved = store.breaks()
+    found = BreakChanges([], [], [])
+    for rest in breaks:
+        if rest in saved:
+            found.known.append(rest)
+        elif other := overlapping(rest, saved):
+            found.clashes.append((rest, other))
+        else:
+            found.added.append(rest)
     return found
 
 
@@ -198,7 +244,7 @@ def _column(title: str, skip_unknown: bool) -> Column | None:
     """What a header such as 'Left Calf (in)' or 'left_calf_cm' holds."""
     name = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")
     name = ALIASES.get(name, name)
-    if not name or name in COLUMNS:
+    if not name or name in (*COLUMNS, BREAK_UNTIL):
         return Column(name)
     if name in CALCULATED:
         return None
@@ -212,9 +258,9 @@ def _column(title: str, skip_unknown: bool) -> Column | None:
     raise ValueError(f"I don't know the column {title!r}")
 
 
-def _entries(
+def _items(
     columns: list[Column | None], row: Iterable
-) -> Iterator[Entry | Unsourced]:
+) -> Iterator[Entry | Unsourced | Break]:
     cells = list(row)
     unnamed = [
         cell
@@ -233,6 +279,11 @@ def _entries(
     if "date" not in values:
         raise ValueError("the date is missing")
     day = _day(values["date"][0])
+    if BREAK_UNTIL in values:
+        yield possible_break(day, _day(values[BREAK_UNTIL][0]))
+        if values.keys() == {"date", BREAK_UNTIL}:
+            return
+    possible_date(day)
     amounts = {
         name: number(cell) * factor
         for name, (cell, factor) in values.items()
@@ -261,11 +312,10 @@ def _filled(cell: object) -> bool:
 
 
 def _day(cell: object) -> dt.date:
-    day = cell.date() if isinstance(cell, dt.datetime) else read_date(str(cell))
-    return possible_date(day)
+    return cell.date() if isinstance(cell, dt.datetime) else read_date(str(cell))
 
 
-def write(path: Path, entries: Iterable[Entry]) -> None:
+def write(path: Path, entries: Iterable[Entry], breaks: list[Break]) -> None:
     """One row a day. A day's second body fat reading gets a row of its own."""
     rows: dict[tuple[dt.date, int], dict[str, object]] = {}
     readings: dict[dt.date, int] = {}
@@ -281,6 +331,8 @@ def write(path: Path, entries: Iterable[Entry]) -> None:
             fat = (span, entry.method, entry.device)
             values = {"date": entry.date, **dict(zip(BODY_FAT, fat, strict=True))}
         rows.setdefault((entry.date, number), {}).update(values)
+    for first, last in breaks:
+        rows.setdefault((first, 0), {"date": first})[BREAK_UNTIL] = last
     if path.suffix.lower() != ".csv":
         raise FileProblem(f"{path.name} needs to end in .csv")
     try:
@@ -288,6 +340,7 @@ def write(path: Path, entries: Iterable[Entry]) -> None:
     except OSError as error:
         raise FileProblem(f"can't write {path}: {error.strerror}") from None
     with file:
-        writer = csv.DictWriter(file, COLUMNS)
+        columns = [*COLUMNS, BREAK_UNTIL] if breaks else COLUMNS
+        writer = csv.DictWriter(file, columns)
         writer.writeheader()
         writer.writerows(rows[key] for key in sorted(rows))

@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -6,6 +6,7 @@ from factories import body_metrics, day, macrofactor, workbook
 
 from trendline.entries import BodyFat, Food, Measurements, WeighIn
 from trendline.store import Store
+from trendline.targets import Break
 
 KINDS = (WeighIn, BodyFat, Food, Measurements)
 
@@ -249,6 +250,120 @@ def test_export_then_import_gives_the_same_entries(run, data_dir, tmp_path):
     assert len(everything(other)) == 6
 
 
+def breaks(folder):
+    with Store(folder) as store:
+        return store.breaks()
+
+
+def test_breaks_go_to_another_copy_without_logging_their_days(run, data_dir, tmp_path):
+    run("log", "food", "2400", "--date", "2026-01-05")
+    rests = [
+        Break(date(2026, 1, 5), date(2026, 1, 18)),
+        Break(date(2026, 3, 2), date(2026, 3, 8)),
+        Break(date.today(), date.today() + timedelta(days=9)),
+        Break(date.today() + timedelta(days=90), date.today() + timedelta(days=99)),
+    ]
+    for first, last in rests:
+        run("breaks", "add", first, "--until", last)
+    path, other = tmp_path / "out.csv", tmp_path / "other"
+    run("export", path)
+    result = run("--data-dir", other, "import", path)
+
+    assert result.exit_code == 0, result.output
+    assert breaks(other) == rests
+    assert everything(other) == everything(data_dir)
+    assert len(everything(other)) == 1
+
+
+# The columns that 0.6.0 knows. It refuses a file with any others.
+COLUMNS = (
+    "date,weight_kg,kcal,protein_g,fat_g,carbs_g,fibre_g,waist_cm,hip_cm,abdomen_cm,"
+    "neck_cm,shoulders_cm,chest_cm,underbust_cm,left_upper_arm_cm,right_upper_arm_cm,"
+    "left_forearm_cm,right_forearm_cm,left_wrist_cm,right_wrist_cm,left_thigh_cm,"
+    "right_thigh_cm,left_calf_cm,right_calf_cm,left_ankle_cm,right_ankle_cm,"
+    "body_fat,body_fat_method,body_fat_device"
+)
+
+
+def test_export_only_has_a_column_for_breaks_if_there_are_any(run, tmp_path):
+    run("log", "food", "2400", "--date", "2026-01-05")
+    path = tmp_path / "out.csv"
+    blanks = "," * 26
+    run("export", path)
+    assert path.read_bytes().decode() == (
+        f"{COLUMNS}\r\n2026-01-05,,2400.0{blanks}\r\n"
+    )
+
+    run("breaks", "add", "2026-01-05", "--until", "2026-01-18")
+    run("breaks", "add", "2026-01-02", "--until", "2026-01-03")
+    run("export", path, answers="y\n")
+    assert path.read_bytes().decode() == (
+        f"{COLUMNS},break_until\r\n"
+        f"2026-01-02,,{blanks},2026-01-03\r\n"
+        f"2026-01-05,,2400.0{blanks},2026-01-18\r\n"
+    )
+
+
+def test_only_breaks_that_fit_with_the_saved_ones_are_added(run, data_dir, tmp_path):
+    run("breaks", "add", "2026-02-02", "--until", "2026-02-15")
+    path = tmp_path / "a.csv"
+    path.write_text(
+        "date,kcal,break_until\n"
+        "2026-01-10,2400,2026-01-16\n"
+        "2026-01-26,,2026-02-02\n"
+        "2026-02-15,,2026-02-20\n"
+        "2026-03-01,,2026-03-07\n"
+    )
+    result = run("import", path)
+
+    assert result.exit_code == 0, result.output
+    left_out = [line for line in result.output.splitlines() if "Left out" in line]
+    assert ["2026-01-26 to 2026-02-02" in line for line in left_out] == [True, False]
+    assert ["2026-02-15 to 2026-02-20" in line for line in left_out] == [False, True]
+    assert all("2026-02-02 to 2026-02-15" in line for line in left_out)
+    saved = breaks(data_dir)
+    assert saved == [
+        Break(date(2026, 1, 10), date(2026, 1, 16)),
+        Break(date(2026, 2, 2), date(2026, 2, 15)),
+        Break(date(2026, 3, 1), date(2026, 3, 7)),
+    ]
+
+    again = run("import", path)
+    assert again.exit_code == 0, again.output
+    assert again.output.count("Left out") == 2
+    assert breaks(data_dir) == saved
+    assert calories(data_dir) == [2400]
+
+
+@pytest.mark.parametrize(
+    ("row", "problem"),
+    [
+        pytest.param("2026-02-02,,2026-02-01", "ends before", id="ends first"),
+        pytest.param("2026-01-12,,2026-01-20", "overlaps", id="two overlap"),
+        pytest.param("2026-01-05,,2026-01-18", "overlaps", id="the same one twice"),
+        pytest.param("2026-02-02,,15/02/2026", "15/02/2026", id="ambiguous date"),
+        pytest.param("2026-02-02,,2026-02-30", "2026-02-30", id="no such day"),
+        pytest.param(",,2026-02-15", "date is missing", id="no first day"),
+        pytest.param("0226-02-02,,2026-02-15", "0226", id="mistyped year"),
+        pytest.param("2026-02-02,,2926-02-15", "2926", id="mistyped last year"),
+        pytest.param("2099-02-02,2400,2099-02-15", "future", id="food in the future"),
+        pytest.param("2999-02-02,,", "future", id="nothing but a future date"),
+    ],
+)
+def test_a_bad_break_is_refused_with_its_row_and_nothing_is_saved(
+    run, data_dir, tmp_path, row, problem
+):
+    path = tmp_path / "a.csv"
+    path.write_text(f"date,kcal,break_until\n2026-01-05,2400,2026-01-18\n{row}\n")
+    result = run("import", path)
+
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert "row 3" in result.output
+    assert problem in result.output
+    assert everything(data_dir) == []
+    assert breaks(data_dir) == []
+
+
 def test_csv_takes_other_units_and_asks_about_body_fat(run, data_dir, tmp_path):
     path = tmp_path / "mine.csv"
     text = "date,weight_lb,body_fat,waist_in,\n2026-01-01,200,24-28,40,\n"
@@ -342,13 +457,16 @@ def test_a_bad_file_is_explained_and_nothing_is_saved(
     assert everything(data_dir) == []
 
 
-def test_the_csv_in_the_readme_can_be_imported(run, data_dir):
+def test_the_csvs_in_the_readme_can_be_imported(run, data_dir):
     readme = Path(__file__).parents[1] / "README.md"
-    template = readme.read_text().partition("```csv\n")[2].partition("```")[0]
-    path = data_dir.parent / "template.csv"
-    path.write_text(template)
+    for part in readme.read_text().split("```csv\n")[1:]:
+        path = data_dir.parent / "template.csv"
+        path.write_text(part.partition("```")[0])
+        result = run("import", path)
+        assert result.exit_code == 0, result.output
 
-    result = run("import", path)
-
-    assert result.exit_code == 0, result.output
     assert {type(entry) for entry in everything(data_dir)} == set(KINDS)
+    assert breaks(data_dir) == [
+        Break(date(2026, 1, 5), date(2026, 1, 18)),
+        Break(date(2026, 2, 2), date(2026, 2, 15)),
+    ]

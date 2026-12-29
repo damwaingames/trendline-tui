@@ -142,6 +142,22 @@ Only `date` is required, written as `2026-01-31`. Leave out any column you don't
 
 A day can have more than one body fat reading. Give each extra one its own row with the same date.
 
+#### Breaks
+
+To add breaks too, put a `break_until` column at the end. On the row for a break's first day, it has the last day:
+
+```csv
+date,weight_kg,kcal,break_until
+2026-01-05,74.6,2210,2026-01-18
+2026-02-02,,,2026-02-15
+```
+
+That's a break from 5 to 18 January, and another from 2 to 15 February. The first day needs a row even if you logged nothing then, and the other days don't need one. A break can be in the future, and its days don't count as logged.
+
+Importing never changes a break you already have. If one in the file overlaps it and isn't the same, trendline leaves out the file's and says so. If two in the file overlap, or one ends before it starts, it doesn't import anything.
+
+An export only has this column if you have any breaks. Version 0.6.0 and older can't import a file with it.
+
 ## Your data
 
 Your entries and settings are in `trendline.db`, in your user data folder:
@@ -152,7 +168,7 @@ Your entries and settings are in `trendline.db`, in your user data folder:
 | macOS | `~/Library/Application Support/trendline` |
 | Windows | `%LOCALAPPDATA%\trendline` |
 
-To keep it somewhere else, set `TRENDLINE_DATA_DIR` to another folder. To back everything up, copy `trendline.db`. `trendline export backup.csv` writes every entry to a CSV file that `import` can read, but leaves out settings, day types, targets and breaks.
+To keep it somewhere else, set `TRENDLINE_DATA_DIR` to another folder. To back everything up, copy `trendline.db`. `trendline export backup.csv` writes every entry and break to a CSV file that `import` can read, but leaves out settings, day types and targets.
 
 ## How well it predicts your weight
 
