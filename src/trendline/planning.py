@@ -1,6 +1,7 @@
 """Changing settings, day types, breaks and scales, for the commands and the app."""
 
 import datetime as dt
+from collections.abc import Iterable
 from dataclasses import replace
 
 from trendline.entries import MAX_KCAL, BodyFat, not_over, not_too_old
@@ -91,18 +92,30 @@ def remove_type(store: Store, name: str) -> str:
     return name
 
 
+def possible_break(first: dt.date, last: dt.date) -> Break:
+    """Refuse mistyped dates. The web app has the same limits, and reads the same file."""
+    if last < not_too_old(first):
+        raise ValueError(f"that break ends before it starts, on {first}")
+    if last.year > 2099:
+        raise ValueError(f"{last} is too far ahead. Check the year.")
+    return Break(first, last)
+
+
+def overlapping(rest: Break, others: Iterable[Break]) -> Break | None:
+    """The first of the others that shares a day with a break."""
+    return next(
+        (o for o in others if o.first <= rest.last and rest.first <= o.last), None
+    )
+
+
 def set_break(
     store: Store, first: dt.date, last: dt.date | None, old: dt.date | None
 ) -> Break:
     """Save a break, two weeks long without a last day. `old` is the one it replaces."""
-    rest = Break(not_too_old(first), last or first + dt.timedelta(days=13))
-    if rest.last < first:
-        raise ValueError(f"that ends before it starts, on {first}")
-    for other in store.breaks():
-        if other.first != old and other.first <= rest.last and first <= other.last:
-            raise ValueError(
-                f"that overlaps the break from {other.first} to {other.last}"
-            )
+    rest = possible_break(first, last or first + dt.timedelta(days=13))
+    others = [other for other in store.breaks() if other.first != old]
+    if other := overlapping(rest, others):
+        raise ValueError(f"that overlaps the break from {other.first} to {other.last}")
     store.save_break(rest, old)
     return rest
 

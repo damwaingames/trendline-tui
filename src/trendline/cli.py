@@ -676,9 +676,9 @@ def import_file(
     ctx: typer.Context,
     path: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
 ) -> None:
-    """Add entries from a MacroFactor export or a CSV file."""
+    """Add entries from a MacroFactor export or a CSV file, and breaks from a CSV file."""
     with input_errors(), Store(ctx.obj) as store:
-        entries, unsourced, estimates = files.read(path)
+        entries, unsourced, estimates, rests = files.read(path)
         known = {(fat.date, fat.low, fat.high) for fat in store.all(BodyFat)}
         if unsourced := [reading for reading in unsourced if reading not in known]:
             entries += ask_sources(unsourced, store.profile().scale)
@@ -701,24 +701,43 @@ def import_file(
             question = "Replace them with the file's, or keep yours?"
             if choose(question, ("replace", "keep")) == "replace":
                 updated |= replacements
-        store.save(*added, *updated.values())
-        typer.echo(
-            f"Added {len(added)}, updated {len(updated)}, "
-            f"left {len(entries) - len(added) - len(updated)} as they were."
-        )
+        rested, clashes, saved = files.break_changes(rests, store)
+        store.save(*added, *updated.values(), breaks=rested)
+        if entries or not rests:
+            typer.echo(
+                f"Added {len(added)}, updated {len(updated)}, "
+                f"left {len(entries) - len(added) - len(updated)} as they were."
+            )
+        for first, last in rested:
+            typer.echo(f"Added the break from {first} to {last}.")
+        for (first, last), yours in clashes:
+            typer.echo(
+                f"Left out the break from {first} to {last}, as it overlaps the one "
+                f"you have from {yours.first} to {yours.last}."
+            )
+        if saved:
+            were = "breaks were" if len(saved) > 1 else "break was"
+            typer.echo(f"{len(saved)} {were} already here.")
 
 
 @app.command("export")
 def export_file(
     ctx: typer.Context, path: Annotated[Path, typer.Argument(dir_okay=False)]
 ) -> None:
-    """Write every entry to a CSV file that import can read. Settings aren't included."""
+    """Write every entry and break to a CSV file that import can read.
+
+    Settings, day types and targets aren't included.
+    """
     with input_errors(), Store(ctx.obj) as store:
         if path.exists():
             typer.confirm(f"{path} already exists. Overwrite it?", abort=True)
         entries = [*store.all(kind) for kind in KINDS]
-        files.write(path, entries)
-        typer.echo(f"Wrote {len(entries)} entries to {path}")
+        rests = store.breaks()
+        files.write(path, entries, rests)
+        wrote = f"{len(entries)} entries"
+        if rests:
+            wrote += f" and {len(rests)} break{'s' if len(rests) > 1 else ''}"
+        typer.echo(f"Wrote {wrote} to {path}")
 
 
 @app.command("feedback")
