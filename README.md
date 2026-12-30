@@ -2,7 +2,7 @@
 
 A terminal app that turns your weigh-ins and daily food totals into a trend weight, a TDEE (the calories you burn in a day) and weekly calorie and macro targets.
 
-Standard formulas guess your TDEE from averages, and for some people the guess is a long way out. trendline uses one only as a starting point. Once you have logged weight and food for a few weeks, your own data decides. It never asks for your sex or gender.
+Standard formulas guess your TDEE from averages, and for some people the guess is a long way out. trendline uses one only as a starting point, and stops using it once you have logged eight weeks of food. From then on, your TDEE comes only from your own data. It never asks for your sex or gender.
 
 You still log meals in another app, such as MacroFactor. trendline only needs each day's totals. Everything stays in one file on your computer, with no account.
 
@@ -26,7 +26,7 @@ uv tool upgrade trendline
 
 Run `trendline` to open the app. The first time, it asks for your settings. You can change them at any time with S.
 
-- Height, age, activity and formula are only for the first TDEE guess. If you can't tell which formula to pick, `midway` is between the other two.
+- Height, age, activity and formula are for the first TDEE guess. If you can't tell which formula to pick, `midway` is between the other two. The guess counts until you've logged food on 56 days between your first and latest weigh-ins. After that, your trend and TDEE are worked out without it, including the earlier ones on Charts, so changing these four makes no difference to them. If you work out targets for a past week, only the food logged by then counts, so it may still use the guess.
 - Phase is cutting, maintenance or bulking.
 - Rate is how much to lose or gain each week, as a % of your weight.
 - Calorie floor is the lowest daily target you want. Targets never go below it.

@@ -58,6 +58,8 @@ from trendline.targets import (
 KCAL_PER_KG = 7700
 # Kcal either way. Only targets saved for settings with no upper limit are past this.
 MAX_TARGET = 1_000_000_000
+# Days of food after which a first guess at TDEE makes no real difference.
+ENOUGH_FOOD = 56
 
 EPOCH = dt.date(1970, 1, 1)
 FORMULAS: dict[Formula | None, int] = {
@@ -114,18 +116,33 @@ def _each(values: dict[dt.date, float], days: Iterable[dt.date]) -> list[float]:
     return [values.get(day, nan) for day in days]
 
 
-def formula_tdee(profile: Profile, weight_kg: float) -> float | None:
-    """A first guess for someone with no history, if their profile is filled in.
+def formula_tdee(
+    profile: Profile, weights: dict[dt.date, float], calories: dict[dt.date, float]
+) -> float | None:
+    """A first guess, if their profile is filled in and they need one.
 
-    There's none if it's too far out for `follow`, as activity has no upper limit.
+    They don't once they've logged enough days of food that count towards their TDEE.
     """
-    guess = tl_formula_tdee(
-        weight_kg=weight_kg,
+    first, last = min(weights), max(weights)
+    if sum(first <= day < last for day in calories) >= ENOUGH_FOOD:
+        return None
+    return tl_formula_tdee(
+        weight_kg=weights[first],
         height_cm=_or_nan(profile.height_cm),
         age=_or_nan(profile.age),
         activity=_or_nan(profile.activity),
         formula=FORMULAS[profile.formula],
     )
+
+
+def first_guess(
+    profile: Profile, weights: dict[dt.date, float], calories: dict[dt.date, float]
+) -> float | None:
+    """The formula's TDEE to give `follow`, if there is one.
+
+    There's none if it's too far out to use, as activity has no upper limit.
+    """
+    guess = formula_tdee(profile, weights, calories)
     return None if guess is None or abs(guess) > MAX_KCAL else guess
 
 

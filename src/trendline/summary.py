@@ -21,7 +21,10 @@ from trendline.week import (
     weight_basis,
 )
 
-MOSTLY_GUESS = "This is still mostly a guess. Logging your food on more days will help."
+MOSTLY_GUESS = (
+    "This is still mostly a guess. Weighing in and logging your food on more days will "
+    "help."
+)
 EATS_MORE_UNLOGGED = (
     "On days you don't log, you seem to eat more or move less. Logging them would make "
     "your TDEE more accurate. Rough figures are fine if they aren't usually too low."

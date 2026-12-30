@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from trendline_core import TL_ASK_KCAL, TL_ASK_SD
 
 from trendline.entries import Entry, Food, WeighIn
-from trendline.model import follow, formula_tdee
+from trendline.model import first_guess, follow
 from trendline.profile import KG_PER
 from trendline.records import Records
 
@@ -28,7 +28,7 @@ def _far_weight(records: Records, day: dt.date, kg: float) -> str:
     """A question if the weigh-in is far from what the trend expected."""
     weights = {then: was for then, was in records.weights.items() if then < day}
     weights[day] = kg
-    guess = formula_tdee(records.profile, weights[min(weights)])
+    guess = first_guess(records.profile, weights, records.calories)
     *_, (now, miss) = follow(weights, records.calories, guess)
     if not miss or miss.sds <= TL_ASK_SD:
         return ""
