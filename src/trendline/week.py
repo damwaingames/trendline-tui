@@ -11,6 +11,7 @@ from trendline.estimate import Estimate
 from trendline.model import (
     LeanMasses,
     estimates,
+    first_guess,
     formula_tdee,
     goals,
     mentions_unlogged,
@@ -19,7 +20,7 @@ from trendline.model import (
     week_due,
     weeks_cutting,
 )
-from trendline.profile import FOR_A_GUESS, Profile
+from trendline.profile import Profile
 from trendline.records import Records, phase_on
 from trendline.settings import over_limits
 from trendline.targets import (
@@ -46,19 +47,17 @@ def read_trend(
     weights = {day: kg for day, kg in records.weights.items() if day <= until}
     if not weights:
         return [], False
-    guess = formula_tdee(records.profile, weights[min(weights)])
+    guess = first_guess(records.profile, weights, records.calories)
     history = estimates(weights, records.calories, guess)
     return history, guess is not None or bool(records.calories)
 
 
 def guess_too_far(records: Records) -> bool:
-    """Whether their settings make a first guess at TDEE that's too far out to use."""
-    profile, weights = records.profile, records.weights
-    return (
-        bool(weights)
-        and all(getattr(profile, name) for name in FOR_A_GUESS)
-        and formula_tdee(profile, weights[min(weights)]) is None
-    )
+    """Whether they need a first guess at TDEE, but it's too far out to use."""
+    if not records.weights:
+        return False
+    given = records.profile, records.weights, records.calories
+    return formula_tdee(*given) is not None and first_guess(*given) is None
 
 
 @dataclass(frozen=True)

@@ -38,7 +38,8 @@ HELP = {
     "DEXA or an estimate. Home scales vary a lot.",
     "activity": "1.2 for mostly sitting, up to 1.9 for very active. Only for the "
     "starting TDEE.",
-    "formula": "Which starting TDEE guess to use. Only matters for the first weeks.",
+    "formula": "Which starting TDEE guess to use. It isn't used once you've "
+    "logged about eight weeks of food.",
     "rate": "% of body weight a week.",
     "lean_loss": "% of weight lost or gained assumed to be lean, such as 15-25.",
     "protein": "Grams a day per kg of fat-free mass: 1.8 or 1.4-2.0.",
