@@ -25,8 +25,8 @@ from trendline.graph import (
 from trendline.model import LeanMasses, lean_mass, macros
 from trendline.profile import CM_PER, KG_PER, Profile
 from trendline.records import Records
-from trendline.targets import week_of
-from trendline.week import ThisWeek, calories_on, per_kg_by_week
+from trendline.targets import MacroBasis, week_of
+from trendline.week import ThisWeek, basis_by_week, calories_on
 
 NO_WEIGHT = "Log a weight to see this."
 TITLES = {"weight": "Weight", "tdee": "TDEE", "kcal": "Calories"} | {
@@ -34,6 +34,8 @@ TITLES = {"weight": "Weight", "tdee": "TDEE", "kcal": "Calories"} | {
     for name in (*NUTRIENTS, "body_fat", *LENGTHS, "waist_to_hip", "waist_to_height")
 }
 TITLES["bmi"] = "BMI"
+# How each target reads, if it's the least or the most.
+BOUNDS = {"fat_g": "at least", "carbs_g": "up to", "fibre_g": "at least"}
 
 
 Days = tuple[dt.date, ...]
@@ -284,7 +286,7 @@ def measurement(name: str, measured: Measured, days: Days | None) -> Stat:
 
 
 def day_targets(
-    profile: Profile, kcal: int | None, per_kg: float | None
+    profile: Profile, kcal: int | None, basis: MacroBasis | None
 ) -> dict[str, tuple[float, ...]]:
     """What a day's calories make each target, leaving out any that aren't known."""
     fibre: dict[str, tuple[float, ...]] = {}
@@ -292,9 +294,9 @@ def day_targets(
         fibre["fibre_g"] = (profile.fibre,)
     if kcal is None:
         return fibre
-    if per_kg is None:
+    if basis is None:
         return fibre | {"kcal": (kcal,)}
-    grams = macros(profile, kcal, per_kg)
+    grams = macros(profile, kcal, basis)
     return fibre | {
         "kcal": (kcal,),
         "protein_g": grams.protein,
@@ -306,11 +308,11 @@ def day_targets(
 def food(found: ThisWeek, count: int) -> dict[str, Stat]:
     records, today = found.records, found.day
     profile, given = records.profile, records.given
-    per_kg = per_kg_by_week(found)
+    basis = basis_by_week(found)
 
     def targets_on(day: dt.date, kcal: int | None) -> dict[str, tuple[float, ...]]:
         week = week_of(day, given)
-        return day_targets(profile, kcal, per_kg.get(week) if week else None)
+        return day_targets(profile, kcal, basis.get(week) if week else None)
 
     week = week_of(today, given)
     now = targets_on(today, given[week].kcal if week else None)
@@ -325,20 +327,21 @@ def food(found: ThisWeek, count: int) -> dict[str, Stat]:
         else:
             unit, values = "g", [getattr(eaten.get(day), name, None) for day in days]
         logged = [value for value in values if value is not None]
-        note = ""
+        notes = ("" if name == "fibre_g" else "no target yet",)
         if target := now.get(name):
-            least = "at least" if name == "fat_g" else "target"
-            note = f"{least} {ends(round(target[0]), round(target[-1]))}"
-        elif name != "fibre_g":
-            note = "no target yet"
+            amount = ends(round(target[0]), round(target[-1]))
+            notes = (f"{BOUNDS.get(name, 'target')} {amount}",)
+            if name == "carbs_g":
+                more = "fat" if profile.carb_style == "US" else "fat or fibre"
+                notes = (f"{notes[0]}, less with more {more}", *notes)
         title = TITLES[name]
         if not logged:
             needs = f"No {title.lower()} logged in {count} days."
-            stats[name] = Stat(title, notes=(note,), needs=needs)
+            stats[name] = Stat(title, notes=notes, needs=needs)
             continue
         marks = [targets.get(name, ()) for targets in then]
         value = f"{fmean(logged):.0f} {unit}"
-        stats[name] = Stat(title, value, (note,), Bars(days, values, marks, unit))
+        stats[name] = Stat(title, value, notes, Bars(days, values, marks, unit))
     return stats
 
 

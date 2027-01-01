@@ -8,8 +8,8 @@ from trendline.targets import (
     MOST_CHANGE,
     Goal,
     LeanMass,
+    MacroBasis,
     Week,
-    macro_weight,
 )
 from trendline.week import (
     BreakDue,
@@ -18,6 +18,7 @@ from trendline.week import (
     ThisWeek,
     break_news,
     eats_more_unlogged,
+    macro_basis,
     weight_basis,
 )
 
@@ -112,17 +113,22 @@ def calories(week: Week, unit: WeightUnit) -> list[str]:
     return lines
 
 
-def daily_macros(profile: Profile, week: Week, per_kg: float) -> list[str]:
-    grams = macros(profile, week.kcal, per_kg)
+def daily_macros(profile: Profile, week: Week, basis: MacroBasis) -> list[str]:
+    grams = macros(profile, week.kcal, basis)
     lines = [f"Protein: {span(*grams.protein)} g", f"Fat: at least {grams.fat:.0f} g"]
     if not week.varies:
-        lines.append(f"Carbs: {span(*grams.carbs)} g")
-    if any(0 in macros(profile, day.kcal, per_kg).carbs for day in week.ahead):
-        lines.append("On some days, your protein and fat alone use up the calories.")
+        lines.append(f"Carbs: at most {span(*grams.carbs)} g")
+    fibre = "include" if profile.carb_style == "US" else "allow for"
+    lines.append(f"More fat means fewer carbs. The carbs {fibre} fibre.")
+    days = [macros(profile, day.kcal, basis) for day in week.ahead]
+    if any(0 in day.carbs for day in days):
+        alone = any(0 in day.left for day in days)
+        what = "protein and fat alone" if alone else "protein, fat and fibre"
+        lines.append(f"On some days, your {what} use up the calories.")
     return lines
 
 
-def macro_basis(found: ThisWeek, lean: LeanMass | None, aims: list[Goal]) -> list[str]:
+def macros_from(found: ThisWeek, lean: LeanMass | None, aims: list[Goal]) -> list[str]:
     """What the macros are worked out from, or what they need."""
     profile = found.profile
     if lean:
@@ -150,12 +156,12 @@ def macro_basis(found: ThisWeek, lean: LeanMass | None, aims: list[Goal]) -> lis
     return [f"For protein, fat and carbs, set a goal weight, or log {wanted(profile)}."]
 
 
-def each_day(profile: Profile, week: Week, per_kg: float | None) -> list[str]:
+def each_day(profile: Profile, week: Week, basis: MacroBasis | None) -> list[str]:
     lines = []
     for day in week.ahead:
         line = f"{day.date:%a %d %b}: {day.kcal} kcal"
-        if per_kg:
-            line += f", {span(*macros(profile, day.kcal, per_kg).carbs)} g carbs"
+        if basis:
+            line += f", at most {span(*macros(profile, day.kcal, basis).carbs)} g carbs"
         lines.append(line + (f" ({day.type})" if day.type else ""))
     return lines
 
@@ -214,13 +220,13 @@ def goal_weights(
 def summary(found: ThisWeek, week: Week) -> str:
     profile = found.profile
     lean, aims = weight_basis(found, week)
-    per_kg = macro_weight(lean, aims)
+    basis = macro_basis(found, week, lean, aims)
     lines = [
         *calories(week, profile.weight_unit),
         *([EATS_MORE_UNLOGGED] if eats_more_unlogged(found) else []),
-        *(daily_macros(profile, week, per_kg) if per_kg else []),
-        *macro_basis(found, lean, aims),
-        *(each_day(profile, week, per_kg) if week.varies else []),
+        *(daily_macros(profile, week, basis) if basis else []),
+        *macros_from(found, lean, aims),
+        *(each_day(profile, week, basis) if week.varies else []),
         *breaks(found),
         *goal_weights(profile, lean, aims),
     ]

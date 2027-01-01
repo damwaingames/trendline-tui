@@ -133,10 +133,28 @@ def test_macros_have_the_targets_the_profile_gives(drive, data_dir):
         assert "110" in tile(pilot, "protein_g")[0]
         assert "90-120" in tile(pilot, "protein_g")[1]
         assert "30" in tile(pilot, "fat_g")[1]
-        # 2000 kcal, less 270 of fat and 360 to 480 of protein.
-        assert "312-342" in tile(pilot, "carbs_g")[1]
+        # 2000 kcal, less 270 of fat and 360 to 480 of protein, then 1 / 1.05 of that.
+        assert "298-326" in tile(pilot, "carbs_g")[1]
         assert "25" in tile(pilot, "fibre_g")[0]
         assert "target" not in "".join(tile(pilot, "fibre_g"))
+
+    drive(steps)
+
+
+def test_past_carbs_allow_for_the_fibre_logged_by_then(drive, data_dir):
+    with Store(data_dir) as store:
+        store.save_profile(Profile(goal_weight_kg=60))
+        save_week(store, days_ago(10), 2000, "cutting")
+        save_week(store, days_ago(3), 2000, "cutting")
+        store.save(*(WeighIn(date=days_ago(n), weight_kg=80) for n in (11, 1)))
+        store.save(*(Food(date=days_ago(n), fibre_g=0) for n in range(11, 18)))
+        eaten = {"carbs_g": 350, "fibre_g": 200}
+        store.save(*(Food(date=days_ago(n), **eaten) for n in range(1, 11)))
+
+    async def steps(pilot):
+        old, *_, new = up = marked(tile(pilot, "carbs_g"))
+        assert up == [old] * 4 + [new] * 3
+        assert old > new > 0
 
     drive(steps)
 
@@ -260,12 +278,12 @@ def test_the_report_shows_macros_and_each_kind_of_day(drive, cutting, run):
     async def steps(pilot):
         assert re.search(r"Protein +101 g", report(pilot))
         assert re.search(r"Fat +34 g", report(pilot))
-        assert re.search(r"Carbs +308 g", report(pilot))
+        assert re.search(r"Carbs +\D*293 g", report(pilot))
         run("days", "set", "boxing", "300", "mon", "wed", "fri")
         await pilot.press("5", "1")
         # 7 x 1937 less 900 leaves 1808 for each day before the extras.
-        assert re.search(r"boxing +2108 +351", report(pilot))
-        assert re.search(r"other +1808 +276", report(pilot))
+        assert re.search(r"boxing +2108 +334", report(pilot))
+        assert re.search(r"other +1808 +262", report(pilot))
 
     drive(steps)
 

@@ -17,10 +17,16 @@ LengthUnit = Literal["cm", "in"]
 Formula = Literal["higher", "midway", "lower"]
 Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 Phase = Literal["cutting", "maintenance", "bulking"]
+CarbStyle = Literal["UK/EU", "US"]
 
 WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 # Home's widgets to begin with. The first one is large.
 WIDGETS = ("weight", "tdee", "kcal", "protein_g", "fat_g", "carbs_g", "fibre_g")
+# How each way of counting carbs reads in settings.
+CARB_STYLES: dict[CarbStyle, str] = {
+    "UK/EU": "UK and EU: fibre is separate from carbs",
+    "US": "US: carbs include fibre",
+}
 KG_PER = {"kg": 1.0, "lb": 0.45359237}
 CM_PER = {"cm": 1.0, "in": 2.54}
 
@@ -46,7 +52,10 @@ HELP = {
     "fat_floor": "The least fat a day, in grams per kg of fat-free mass. The usual "
     "advice is partly about your body making its own sex hormones, so it can be lower "
     "if yours come from medication.",
-    "fibre": "Grams a day to aim for. Without one, home shows no target.",
+    "fibre": "The least fibre a day, in grams. Once you've logged fibre on 7 days, "
+    "UK and EU carbs leave room for at least this much.",
+    "carb_style": "How your food labels or app count carbs, wherever you live. With "
+    "UK/EU, fibre is separate from carbs. With US, carbs include fibre.",
     **{
         garment.setting: f"Shown on Body, worked out from {garment.worked_out_from}. "
         "Only a guide: brands cut differently."
@@ -97,6 +106,8 @@ class Profile(BaseModel):
     fat_floor: Amount = 0.6
     # Grams a day.
     fibre: Positive | None = None
+    # Whether what they log as carbs includes fibre. It does in the US.
+    carb_style: CarbStyle = "UK/EU"
     # Extra kcal for each type of day, and the type each weekday usually is.
     day_types: dict[str, Amount] = {}
     usual_week: dict[Weekday, str] = {}

@@ -14,6 +14,7 @@ from trendline.entries import (
     percent_range,
 )
 from trendline.profile import (
+    CARB_STYLES,
     CM_PER,
     KG_PER,
     MOST,
@@ -44,7 +45,8 @@ SETTINGS = {
     "lean_loss": "Lean share %",
     "protein": "Protein",
     "fat_floor": "Fat floor",
-    "fibre": "Fibre target",
+    "fibre": "Fibre floor",
+    "carb_style": "Carb style",
     "scale": "Scale",
     "scale_body_fat": "Use its body fat",
     "dress_size": "Dress sizes",
@@ -58,6 +60,7 @@ CHOICES = {
     "measurement_unit": get_args(LengthUnit),
     "formula": get_args(Formula),
     "phase": get_args(Phase),
+    "carb_style": tuple(CARB_STYLES),
     "scale_body_fat": ("on", "off"),
     **{garment.setting: ("off", *garment.charts) for garment in GARMENTS},
 }
