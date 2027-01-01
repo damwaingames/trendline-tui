@@ -58,9 +58,10 @@ def save(data_dir):
     ("phase", "kcal", "carbs"),
     [
         # 0.5% of 80 kg is 0.4 kg a week, or 440 kcal a day.
-        pytest.param("cutting", 1937, 308, id="cutting"),
-        pytest.param("maintenance", 2377, 418, id="maintenance ignores the rate"),
-        pytest.param("bulking", 2817, 528, id="bulking"),
+        # The carbs are 1 / 1.05 of what's left, for a tenth of their weight in fibre.
+        pytest.param("cutting", 1937, 293, id="cutting"),
+        pytest.param("maintenance", 2377, 398, id="maintenance ignores the rate"),
+        pytest.param("bulking", 2817, 503, id="bulking"),
     ],
 )
 def test_targets_for_each_phase(run, start, save, phase, kcal, carbs):
@@ -137,8 +138,8 @@ def cut(run, start, save):
 @pytest.mark.parametrize(
     ("settings", "protein", "fat", "carbs"),
     [
-        pytest.param(["--protein", "1.4-2"], [78, 112], [34], [297, 330], id="range"),
-        pytest.param(["--fat-floor", "0.3"], [101], [17], [346], id="low fat floor"),
+        pytest.param(["--protein", "1.4-2"], [78, 112], [34], [283, 315], id="range"),
+        pytest.param(["--fat-floor", "0.3"], [101], [17], [329], id="low fat floor"),
         pytest.param(
             ["--rate", "2", "--calorie-floor", "600"], [101], [34], [0], id="no room"
         ),
@@ -151,6 +152,42 @@ def test_macros_follow_the_settings(run, cut, settings, protein, fat, carbs):
     assert shown(result, "Protein") == protein
     assert shown(result, "Fat:") == fat
     assert shown(result, "Carbs") == carbs
+
+
+@pytest.mark.parametrize(
+    ("settings", "fibre", "carbs"),
+    [
+        pytest.param([], [40] * 7, 288, id="7 days"),
+        pytest.param([], [40] * 6, 293, id="too few days"),
+        pytest.param([], [40, None] * 4 + [0] * 24 + [90], 305, id="latest 28"),
+        pytest.param(["--fibre", "60"], [40] * 7, 278, id="under their floor"),
+        pytest.param(["--fibre", "20"], [40] * 7, 288, id="over their floor"),
+        pytest.param(["--carb-style", "us"], [40] * 7, 308, id="carbs include it"),
+        pytest.param(
+            ["--rate", "2", "--calorie-floor", "740"], [40] * 7, 0, id="no room"
+        ),
+    ],
+)
+def test_carbs_make_room_for_fibre(run, cut, save, settings, fibre, carbs):
+    """Protein and fat leave 307.85 g, or 8.6 g on 740 kcal.
+
+    The fibre is for each day back from yesterday.
+    """
+    save(*(Food(date=days_ago(n), fibre_g=g) for n, g in enumerate(fibre, 1)))
+    assert run("profile", *settings).exit_code == 0
+
+    assert shown(run("targets"), "Carbs") == [carbs]
+
+
+def test_fibre_logged_during_a_week_does_not_change_its_carbs(run, cut, data_dir):
+    with Store(data_dir) as store:
+        store.save(*(Food(date=days_ago(n), fibre_g=40) for n in range(4, 11)))
+        store.save(*(WeighIn(date=days_ago(n), weight_kg=80) for n in range(4)))
+        accept(store, days_ago(3))
+        before = shown(run("targets"), "Carbs")
+        store.save(*(Food(date=days_ago(n), fibre_g=90) for n in range(4)))
+
+    assert shown(run("targets"), "Carbs") == before
 
 
 def test_without_a_dexa_or_estimate_macros_use_goal_weight(run, start):
@@ -418,8 +455,8 @@ def test_higher_days_keep_the_weekly_total(run, boxing):
     # 7 x 1937 less 900 leaves 1808 for each day before the extras.
     assert shown(result, "Calories") == [1937]
     assert shown(result, "Protein") == [101]
-    assert shown(result, "Mon")[-2:] == [2108, 351]
-    assert shown(result, "Tue")[-2:] == [1808, 276]
+    assert shown(result, "Mon")[-2:] == [2108, 334]
+    assert shown(result, "Tue")[-2:] == [1808, 262]
 
 
 def test_extras_never_push_other_days_below_the_floor(run, boxing):
@@ -461,7 +498,7 @@ def test_day_types_can_be_moved_and_removed(run, boxing):
     assert run("days", "remove", "boxing").exit_code == 0
     assert run("days", "remove", "boxing").exit_code != 0
     run("days", "remove", "running")
-    assert shown(run("targets"), "Carbs") == [308]
+    assert shown(run("targets"), "Carbs") == [293]
     assert "boxing" not in run("days", "list").output
 
 
@@ -526,7 +563,7 @@ def test_day_type_names_ignore_capitals(run, boxing):
     assert run("days", "change", date.today(), "BOXING").exit_code == 0
     assert shown(run("targets"), f"{date.today():%a}")[1] > 2300
     assert run("days", "remove", "BoxinG").exit_code == 0
-    assert shown(run("targets"), "Carbs") == [308]
+    assert shown(run("targets"), "Carbs") == [293]
 
 
 @pytest.mark.parametrize("later", [None, -1], ids=["only week", "another tomorrow"])

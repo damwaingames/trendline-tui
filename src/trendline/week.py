@@ -29,8 +29,8 @@ from trendline.targets import (
     Break,
     Goal,
     LeanMass,
+    MacroBasis,
     Week,
-    macro_weight,
     missing_settings,
     week_extras,
     week_of,
@@ -211,19 +211,24 @@ def past_week(records: Records, start: dt.date) -> ThisWeek:
 
 def weight_basis(
     found: ThisWeek, week: Week, last: dt.date | None = None
-) -> tuple[LeanMass | None, list[Goal]]:
-    """Fat-free mass and goals, from the trend weight when the week was given.
+) -> tuple[LeanMass | None, list[Goal], MacroBasis | None]:
+    """Fat-free mass, goals, and what the macros are worked out from if there's either.
 
+    They go by the trend weight when the week was given.
     The scale's average is from then too, or up to `last` if it had no readings yet.
     That's today unless it's given, and no reading after it is used.
     """
     last, on = last or found.day, found.lean_masses.on
     lean = on(week.now, week.since, last) or on(week.now, last, last)
-    return lean, goals(found.profile, lean, week.now.weight_kg)
+    aims = goals(found.profile, lean, week.now.weight_kg)
+    if not lean and not aims:
+        return lean, aims, None
+    per_kg = lean.kg if lean else aims[0].low
+    return lean, aims, MacroBasis(per_kg, found.records.usual_fibre(week.since))
 
 
-def per_kg_by_week(found: ThisWeek) -> dict[dt.date, float | None]:
-    """The kg each saved week's protein and fat are worked out from, if it's known.
+def basis_by_week(found: ThisWeek) -> dict[dt.date, MacroBasis | None]:
+    """What each saved week's macros are worked out from, if it's known.
 
     Each uses the body fat readings there were by its last day.
     """
@@ -233,6 +238,6 @@ def per_kg_by_week(found: ThisWeek) -> dict[dt.date, float | None]:
     starts = sorted(start for start in given if start <= found.day)
     ends = [start - dt.timedelta(days=1) for start in starts[1:]]
     return {
-        start: macro_weight(*weight_basis(found, given[start], last))
+        start: weight_basis(found, given[start], last)[-1]
         for start, last in zip_longest(starts, ends, fillvalue=found.day)
     }

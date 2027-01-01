@@ -13,7 +13,6 @@ from trendline.targets import (
     MOST_CHANGE,
     Break,
     Week,
-    macro_weight,
     week_of,
 )
 from trendline.week import (
@@ -130,28 +129,27 @@ def food(found: ThisWeek) -> Section:
     week = found.week
     if week is None:
         return []
-    lean, aims = weight_basis(found, week)
-    per_kg = macro_weight(lean, aims)
+    lean, _, basis = weight_basis(found, week)
     lines = []
-    if per_kg:
-        grams = macros(found.profile, week.kcal, per_kg)
+    if basis:
+        grams = macros(found.profile, week.kcal, basis)
         lines = [
-            f"Protein  {span(grams.protein)} g",
-            f"Fat      {grams.fat:.0f} g or more",
+            f"Protein {span(grams.protein)} g",
+            f"Fat     {grams.fat:.0f} g or more",
         ]
         if not week.varies:
-            lines.append(f"Carbs    {span(grams.carbs)} g")
-        basis = SOURCES[lean.reading.method] if lean else "goal weight"
-        lines.append(f"From your {basis}")
+            lines.append(f"Carbs   up to {span(grams.carbs)} g")
+        source = SOURCES[lean.reading.method] if lean else "goal weight"
+        lines.append(f"From your {source}")
     else:
         lines = [f"For macros, set a goal weight or log {wanted(found.profile)}."]
     if week.varies:
-        lines.append(f"{'':9} kcal" + ("   carbs" if per_kg else ""))
+        lines.append(f"{'':8} kcal" + (" max carbs" if basis else ""))
         kinds = {day.type: day.kcal for day in week.ahead}
         for name, kcal in sorted(kinds.items(), key=itemgetter(1), reverse=True):
-            line = f"{name[:9] or 'other':9} {kcal:4}"
-            if per_kg:
-                line += f" {span(macros(found.profile, kcal, per_kg).carbs):>7}"
+            line = f"{name[:8] or 'other':8} {kcal:4}"
+            if basis:
+                line += f" {span(macros(found.profile, kcal, basis).carbs):>9}"
             lines.append(line)
     return lines
 

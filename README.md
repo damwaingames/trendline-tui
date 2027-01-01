@@ -30,6 +30,7 @@ Run `trendline` to open the app. The first time, it asks for your settings. You 
 - Phase is cutting, maintenance or bulking.
 - Rate is how much to lose or gain each week, as a % of your weight.
 - Calorie floor is the lowest daily target you want. Targets never go below it.
+- Carb style is whether your food labels or app count fibre as part of carbs. [Carbs and fibre](#carbs-and-fibre) says what it changes.
 
 You can do the same from the command line:
 
@@ -53,6 +54,24 @@ trendline profile --no-scale-body-fat
 ```
 
 Your trend weight and TDEE never use body fat.
+
+### Carbs and fibre
+
+Fat is the least to eat, and carbs are the most, as they get the calories that are left after protein and fat. If you eat more fat than that, have fewer carbs.
+
+On UK and EU food labels, fibre is separate from carbs and has about 2 kcal a gram, so trendline leaves room for it. Once you've logged fibre on 7 days, it goes by your average over the latest 28 days you logged it. Until then, it assumes 1 g of fibre for every 10 g of carbs, which is roughly what people in the UK eat. Only days before you got the week's targets count, so logging fibre later in the week doesn't change them.
+
+If you set a fibre floor, which is the least you want to eat in a day, and your average is below it, trendline leaves room for the floor instead:
+
+```sh
+trendline profile --fibre 25
+```
+
+US labels count fibre as part of carbs. If your food app does too, wherever you live, change "Carb style" in settings so nothing comes off for fibre, or run:
+
+```sh
+trendline profile --carb-style us
+```
 
 ## Log each day
 

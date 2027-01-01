@@ -3,6 +3,7 @@
 import datetime as dt
 from dataclasses import dataclass
 from functools import cached_property
+lazy from statistics import fmean
 
 from trendline.entries import MAX_KCAL, BodyFat, Food, Measurements, WeighIn
 from trendline.profile import Profile
@@ -48,6 +49,15 @@ class Records:
     def not_counted(self) -> list[dt.date]:
         """Days with more calories saved than can be used."""
         return [day.date for day in self.food if day.kcal and day.kcal > MAX_KCAL]
+
+    def usual_fibre(self, before: dt.date) -> float | None:
+        """Grams a day, from what was logged before a date."""
+        logged = [
+            day.fibre_g
+            for day in self.food
+            if day.date < before and day.fibre_g is not None
+        ]
+        return fmean(logged[-28:]) if len(logged) >= 7 else None
 
     @property
     def logged(

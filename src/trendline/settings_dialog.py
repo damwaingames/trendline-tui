@@ -26,7 +26,7 @@ class SettingsDialog(Dialog[None]):
                 with Horizontal(classes="field"):
                     yield Label(title)
                     if name in CHOICES:
-                        options = [(choice, choice) for choice in CHOICES[name]]
+                        options = [(words, one) for one, words in CHOICES[name].items()]
                         yield Select(
                             options,
                             value=value or Select.NULL,

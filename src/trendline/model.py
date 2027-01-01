@@ -49,6 +49,7 @@ from trendline.targets import (
     GoalKind,
     LeanMass,
     Limit,
+    MacroBasis,
     Macros,
     Week,
     rate_used,
@@ -436,10 +437,24 @@ def goals(profile: Profile, lean: LeanMass | None, weight_kg: float) -> list[Goa
     return [goal for goal in aims if isfinite(goal.low)]
 
 
-def macros(profile: Profile, kcal: float, per_kg: float) -> Macros:
+def macros(profile: Profile, kcal: float, basis: MacroBasis) -> Macros:
     """Grams a day. Carbs get what's left, so more protein means fewer carbs."""
     found = tl_macros(
-        kcal=kcal, per_kg=per_kg, protein=profile.protein, fat_floor=profile.fat_floor
+        kcal=kcal,
+        per_kg=basis.per_kg,
+        protein=profile.protein,
+        fat_floor=profile.fat_floor,
     )
+
+    # Fibre has about 2 kcal a gram, and carbs have 4.
+    def beside_fibre(carbs: float) -> float:
+        if profile.carb_style == "US":
+            return carbs
+        if basis.fibre is None:
+            # People in the UK eat roughly 1 g of fibre for every 10 g of carbs.
+            return carbs / 1.05
+        return max(0, carbs - max(basis.fibre, profile.fibre or 0) / 2)
+
     (low, high), (least, most) = found["protein_g"], found["carbs_g"]
-    return Macros((low, high), found["fat_g"], (least, most))
+    carbs = beside_fibre(least), beside_fibre(most)
+    return Macros((low, high), found["fat_g"], carbs, (least, most))

@@ -38,15 +38,22 @@ class Goal(NamedTuple):
     milestone: bool
 
 
-def macro_weight(lean: LeanMass | None, aims: list[Goal]) -> float | None:
-    """The kg that protein and fat are worked out from, if it's known."""
-    return lean.kg if lean else aims[0].low if aims else None
+class MacroBasis(NamedTuple):
+    """What a week's macros are worked out from, as well as the calories."""
+
+    # For protein and fat.
+    per_kg: float
+    # Grams a day they usually eat, if they've logged enough to tell.
+    fibre: float | None
 
 
 class Macros(NamedTuple):
     protein: tuple[float, float]
     fat: float
+    # The most there's room for, as fat is the least.
     carbs: tuple[float, float]
+    # What protein and fat leave for carbs and fibre together.
+    left: tuple[float, float]
 
 
 def missing_settings(profile: Profile) -> list[str]:

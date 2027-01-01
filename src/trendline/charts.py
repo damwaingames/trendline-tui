@@ -165,7 +165,10 @@ def apart(value: float, target: tuple[float, ...]) -> float:
 
 
 def food_summary(graph: Bars) -> str:
-    """How far over and under the days were on average, and how many of each."""
+    """How far over and under the days were on average, and how many of each.
+
+    Being under the most, or over the least, isn't counted.
+    """
     each = zip(graph.values, graph.targets, strict=True)
     found = [
         round(apart(value, target))
@@ -175,7 +178,7 @@ def food_summary(graph: Bars) -> str:
     parts = []
     for name, sign in (("over", 1), ("under", -1)):
         far = [sign * gap for gap in found if sign * gap > 0]
-        if far:
+        if far and name in graph.sides:
             days = "day" if len(far) == 1 else "days"
             parts.append(f"{fmean(far):.0f} {graph.unit} {name} on {len(far)} {days}")
     return f"Average {', '.join(parts)}" if parts else ""
