@@ -18,7 +18,6 @@ from trendline.week import (
     ThisWeek,
     break_news,
     eats_more_unlogged,
-    macro_basis,
     weight_basis,
 )
 
@@ -128,7 +127,7 @@ def daily_macros(profile: Profile, week: Week, basis: MacroBasis) -> list[str]:
     return lines
 
 
-def macros_from(found: ThisWeek, lean: LeanMass | None, aims: list[Goal]) -> list[str]:
+def macro_basis(found: ThisWeek, lean: LeanMass | None, aims: list[Goal]) -> list[str]:
     """What the macros are worked out from, or what they need."""
     profile = found.profile
     if lean:
@@ -219,13 +218,12 @@ def goal_weights(
 
 def summary(found: ThisWeek, week: Week) -> str:
     profile = found.profile
-    lean, aims = weight_basis(found, week)
-    basis = macro_basis(found, week, lean, aims)
+    lean, aims, basis = weight_basis(found, week)
     lines = [
         *calories(week, profile.weight_unit),
         *([EATS_MORE_UNLOGGED] if eats_more_unlogged(found) else []),
         *(daily_macros(profile, week, basis) if basis else []),
-        *macros_from(found, lean, aims),
+        *macro_basis(found, lean, aims),
         *(each_day(profile, week, basis) if week.varies else []),
         *breaks(found),
         *goal_weights(profile, lean, aims),

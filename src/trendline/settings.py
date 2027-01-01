@@ -1,5 +1,6 @@
 """Reading, showing and clearing settings, for the profile command and the app."""
 
+from collections.abc import Iterable
 from typing import get_args
 
 from pydantic import ValidationError
@@ -14,7 +15,6 @@ from trendline.entries import (
     percent_range,
 )
 from trendline.profile import (
-    CARB_STYLES,
     CM_PER,
     KG_PER,
     MOST,
@@ -27,6 +27,11 @@ from trendline.profile import (
 )
 from trendline.sizes import GARMENTS
 from trendline.targets import rate_used
+
+
+def as_they_are(choices: Iterable[str]) -> dict[str, str]:
+    return {choice: choice for choice in choices}
+
 
 # Units come first, so the values after them are read in the new ones.
 SETTINGS = {
@@ -55,14 +60,18 @@ SETTINGS = {
     "shirt_size": "Shirt sizes",
     "jacket_size": "Jacket sizes",
 }
-CHOICES = {
-    "weight_unit": get_args(WeightUnit),
-    "measurement_unit": get_args(LengthUnit),
-    "formula": get_args(Formula),
-    "phase": get_args(Phase),
-    "carb_style": tuple(CARB_STYLES),
-    "scale_body_fat": ("on", "off"),
-    **{garment.setting: ("off", *garment.charts) for garment in GARMENTS},
+# What can be picked for a setting, and how each choice reads in the app.
+CHOICES: dict[str, dict[str, str]] = {
+    "weight_unit": as_they_are(get_args(WeightUnit)),
+    "measurement_unit": as_they_are(get_args(LengthUnit)),
+    "formula": as_they_are(get_args(Formula)),
+    "phase": as_they_are(get_args(Phase)),
+    "carb_style": {
+        "UK/EU": "UK and EU: fibre is separate from carbs",
+        "US": "US: carbs include fibre",
+    },
+    "scale_body_fat": as_they_are(("on", "off")),
+    **{garment.setting: as_they_are(("off", *garment.charts)) for garment in GARMENTS},
 }
 
 

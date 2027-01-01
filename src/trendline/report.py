@@ -23,7 +23,6 @@ from trendline.week import (
     break_news,
     eats_more_unlogged,
     guess_too_far,
-    macro_basis,
     weight_basis,
 )
 
@@ -130,8 +129,7 @@ def food(found: ThisWeek) -> Section:
     week = found.week
     if week is None:
         return []
-    lean, aims = weight_basis(found, week)
-    basis = macro_basis(found, week, lean, aims)
+    lean, _, basis = weight_basis(found, week)
     lines = []
     if basis:
         grams = macros(found.profile, week.kcal, basis)

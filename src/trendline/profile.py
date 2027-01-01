@@ -22,11 +22,6 @@ CarbStyle = Literal["UK/EU", "US"]
 WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 # Home's widgets to begin with. The first one is large.
 WIDGETS = ("weight", "tdee", "kcal", "protein_g", "fat_g", "carbs_g", "fibre_g")
-# How each way of counting carbs reads in settings.
-CARB_STYLES: dict[CarbStyle, str] = {
-    "UK/EU": "UK and EU: fibre is separate from carbs",
-    "US": "US: carbs include fibre",
-}
 KG_PER = {"kg": 1.0, "lb": 0.45359237}
 CM_PER = {"cm": 1.0, "in": 2.54}
 

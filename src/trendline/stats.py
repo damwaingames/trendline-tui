@@ -34,8 +34,12 @@ TITLES = {"weight": "Weight", "tdee": "TDEE", "kcal": "Calories"} | {
     for name in (*NUTRIENTS, "body_fat", *LENGTHS, "waist_to_hip", "waist_to_height")
 }
 TITLES["bmi"] = "BMI"
-# How each target reads, if it's the least or the most.
-BOUNDS = {"fat_g": "at least", "carbs_g": "up to", "fibre_g": "at least"}
+# How a target reads if it's the least or the most, and which days aren't within it.
+BOUNDS = {
+    "fat_g": ("at least", ("under",)),
+    "carbs_g": ("up to", ("over",)),
+    "fibre_g": ("at least", ("under",)),
+}
 
 
 Days = tuple[dt.date, ...]
@@ -68,6 +72,8 @@ class Bars:
     values: Points
     targets: Sequence[tuple[float, ...]]
     unit: str
+    # Which days to sum up against their targets.
+    sides: tuple[str, ...] = ("over", "under")
 
     def draw(self, width: int, height: int) -> list[list[Cell]]:
         shared = share_bars(self.values, self.targets, width)
@@ -327,10 +333,11 @@ def food(found: ThisWeek, count: int) -> dict[str, Stat]:
         else:
             unit, values = "g", [getattr(eaten.get(day), name, None) for day in days]
         logged = [value for value in values if value is not None]
+        reads, sides = BOUNDS.get(name, ("target", ("over", "under")))
         notes = ("" if name == "fibre_g" else "no target yet",)
         if target := now.get(name):
             amount = ends(round(target[0]), round(target[-1]))
-            notes = (f"{BOUNDS.get(name, 'target')} {amount}",)
+            notes = (f"{reads} {amount}",)
             if name == "carbs_g":
                 more = "fat" if profile.carb_style == "US" else "fat or fibre"
                 notes = (f"{notes[0]}, less with more {more}", *notes)
@@ -341,7 +348,7 @@ def food(found: ThisWeek, count: int) -> dict[str, Stat]:
             continue
         marks = [targets.get(name, ()) for targets in then]
         value = f"{fmean(logged):.0f} {unit}"
-        stats[name] = Stat(title, value, notes, Bars(days, values, marks, unit))
+        stats[name] = Stat(title, value, notes, Bars(days, values, marks, unit, sides))
     return stats
 
 

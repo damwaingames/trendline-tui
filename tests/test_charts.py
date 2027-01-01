@@ -5,7 +5,7 @@ import pytest
 from factories import days_ago, save_week
 from textual.widgets import Input
 
-from trendline.charts import BAND, Chart
+from trendline.charts import BAND, Chart, open_chart
 from trendline.entries import Food, Measurements, WeighIn
 from trendline.home import Tile
 from trendline.profile import Profile
@@ -153,6 +153,26 @@ def test_measurements_are_placed_by_date(drive, data_dir):
         first, second, third, last = places
         assert (last - third) / (last - first) == pytest.approx(45 / 85, abs=0.03)
         assert (third - second) / (last - first) == pytest.approx(15 / 85, abs=0.03)
+
+    drive(steps)
+
+
+def test_only_days_over_the_most_carbs_or_under_the_least_fat_are_summed_up(
+    drive, data_dir
+):
+    with Store(data_dir) as store:
+        # 36 g of fat, and 1 / 1.05 of the 311 g that leaves for carbs.
+        store.save_profile(Profile(goal_weight_kg=60))
+        save_week(store, days_ago(20), 2000, "cutting")
+        store.save(WeighIn(date=days_ago(1), weight_kg=80))
+        store.save(Food(date=days_ago(1), fat_g=26, carbs_g=316))
+        store.save(*(Food(date=days_ago(n), fat_g=60, carbs_g=200) for n in (2, 3)))
+
+    async def steps(pilot):
+        for name, numbers in (("carbs_g", ["20", "1"]), ("fat_g", ["10", "1"])):
+            await open_chart(pilot.app, name)
+            await pilot.pause()
+            assert re.findall(r"\d+", chart(pilot).splitlines()[1]) == numbers
 
     drive(steps)
 

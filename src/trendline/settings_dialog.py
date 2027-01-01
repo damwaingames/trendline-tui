@@ -7,7 +7,7 @@ from textual.widgets import Input, Label, Select
 
 from trendline.dialogs import Dialog
 from trendline.planning import save_settings
-from trendline.profile import CARB_STYLES, HELP, Profile
+from trendline.profile import HELP, Profile
 from trendline.settings import CHOICES, SETTINGS, show_setting
 from trendline.store import Store
 
@@ -26,8 +26,7 @@ class SettingsDialog(Dialog[None]):
                 with Horizontal(classes="field"):
                     yield Label(title)
                     if name in CHOICES:
-                        words = CARB_STYLES if name == "carb_style" else {}
-                        options = [(words.get(one, one), one) for one in CHOICES[name]]
+                        options = [(words, one) for one, words in CHOICES[name].items()]
                         yield Select(
                             options,
                             value=value or Select.NULL,
