@@ -218,8 +218,8 @@ def weight_basis(
     The scale's average is from then too, or up to `last` if it had no readings yet.
     That's today unless it's given, and no reading after it is used.
     """
-    last, on = last or found.day, found.lean_masses.on
-    lean = on(week.now, week.since, last) or on(week.now, last, last)
+    last = last or found.day
+    lean = found.lean_masses.on(week.now, week.since, last, until=last)
     aims = goals(found.profile, lean, week.now.weight_kg)
     if not lean and not aims:
         return lean, aims, None

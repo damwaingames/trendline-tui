@@ -118,9 +118,13 @@ class Tile(Widget, can_focus=True):
         left, across, right = "┏━┓" if self.has_focus else "┌─┐"
         edge = "$text" if self.has_focus else MUTED
         heading = fit_heading(self.stat.title, self.stat.value, across, self.size.width)
-        wide, high = self.size.width - 4, self.size.height - 3
-        note = next((note for note in self.stat.notes if len(note) <= wide), "")
-        rows: list[list[Cell]] = [[(note, MUTED)]]
+        wide = self.size.width - 4
+        rows: list[list[Cell]] = []
+        for texts in (self.stat.notes, self.stat.beside):
+            fits = next((text for text in texts if len(text) <= wide), "")
+            if fits or not rows:
+                rows.append([(fits, MUTED)])
+        high = self.size.height - 2 - len(rows)
         if self.stat.graph:
             rows += self.stat.graph.draw(wide, high)
         else:

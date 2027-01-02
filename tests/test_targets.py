@@ -102,7 +102,9 @@ def test_targets_needs_something_to_base_a_tdee_on(run):
         pytest.param([(0, "dexa", 40, 40)], (57.5, 58, 58.5), id="DEXA"),
         pytest.param([(0, "eye", 38, 42)], (55.5, 58, 60.5), id="estimate"),
         pytest.param(
-            [(0, "dexa", 40, 40), (100, "eye", 30, 30)], (63, 63, 63), id="latest wins"
+            [(0, "dexa", 40, 40), (100, "eye", 30, 30)],
+            (57.5, 58, 58.5),
+            id="DEXA beats a later estimate",
         ),
         pytest.param(
             [(100, "dexa", 40, 40), (100, "eye", 30, 30)],
@@ -112,7 +114,20 @@ def test_targets_needs_something_to_base_a_tdee_on(run):
         pytest.param(
             [(0, "dexa", 40, 40), (100, "scale", 10, 10)],
             (57.5, 58, 58.5),
-            id="scale is ignored",
+            id="DEXA beats a later scale",
+        ),
+        pytest.param(
+            [(0, "dexa", 40, 40), (100, "dexa", 30, 30)], (63, 63, 63), id="newest DEXA"
+        ),
+        pytest.param(
+            [(100, "scale", 10, 10), (100, "eye", 30, 30)],
+            (81, 81, 81),
+            id="scale beats an estimate",
+        ),
+        pytest.param(
+            [(0, "eye", 38, 42), (93, "scale", 10, 10)],
+            (55.5, 58, 60.5),
+            id="estimate once the scale has no readings for 7 days",
         ),
     ],
 )
@@ -776,10 +791,12 @@ def test_a_first_scale_reading_counts_for_a_week_already_given(run, data_dir):
     run("profile", "--formula", "midway", "--phase", "maintenance", "--scale", "Gym")
     with Store(data_dir) as store:
         log_loss(store, end=days_ago(0))
+        store.save(BodyFat(date=days_ago(30), method="eye", low=45, high=45))
         accept(store, days_ago(2))
         log_readings(store, "Gym", 30)
 
-    assert shown(run("targets"), "Protein")
+    # 70% of about 80 kg, not 55% of it.
+    assert shown(run("targets"), "Fat-free mass")[0] == pytest.approx(56, abs=0.5)
 
 
 def test_following_the_targets_keeps_to_the_rate_as_tdee_climbs():

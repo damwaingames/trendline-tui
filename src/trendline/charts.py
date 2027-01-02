@@ -215,6 +215,7 @@ class Chart(Widget):
         """What the marks on the chart mean, or how far off target the days were."""
         parts: list[list[Cell]] = []
         graph = self.stat.graph
+        parts += [[(text, MUTED)] for text in self.stat.beside[:1]]
         if isinstance(graph, Bars):
             parts.append([(food_summary(graph), "")])
         if isinstance(graph, Lines) and graph.ranges:

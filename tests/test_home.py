@@ -6,6 +6,7 @@ from factories import accept, days_ago, log_loss, log_readings, save_week
 from textual.widgets import Input
 from textual.widgets._footer import FooterKey
 
+from trendline.describe import date_of
 from trendline.entries import BodyFat, Food, Measurements, WeighIn
 from trendline.home import Tile
 from trendline.profile import WEEKDAYS, WIDGETS, Profile
@@ -527,16 +528,35 @@ def test_body_fat_is_the_apps_estimate_and_ignores_the_scale(drive, settled, dat
         for n in range(10):
             store.save(WeighIn(date=days_ago(n), weight_kg=80))
         log_readings(store, "Bathroom", *[45] * 10)
-        store.save(BodyFat(date=days_ago(4), method="eye", low=28, high=32))
+        store.save(BodyFat(date=days_ago(4), method="dexa", low=28, high=32))
 
     async def steps(pilot):
         shown = tile(pilot, "body_fat")
         assert "30%" in shown[0] or "30.0%" in shown[0]
         assert "28 to 32" in shown[1]
-        # Nothing to draw until the day of the estimate, the third of the seven.
+        # Nothing to draw until the day of the DEXA, the third of the seven.
         graph = [line[2:-2] for line in shown[2:-2]]
         assert {row[:4].strip() for row in graph} == {""}
         assert any(row[4:].strip() for row in graph)
+
+    drive(steps)
+
+
+def test_a_body_fat_graph_from_the_scale_is_empty_before_its_readings(
+    drive, settled, data_dir
+):
+    show(data_dir, "weight", "body_fat")
+    with Store(data_dir) as store:
+        store.save(*(WeighIn(date=days_ago(n), weight_kg=80) for n in range(20)))
+        store.save(BodyFat(date=days_ago(15), method="eye", low=30, high=30))
+        log_readings(store, "Bathroom", 40, 40, 40)
+
+    async def steps(pilot):
+        shown = tile(pilot, "body_fat")
+        assert "40.0%" in shown[0]
+        graph = [line[2:-2] for line in shown[3:-2]]
+        assert {row[:4].strip() for row in graph} == {""}
+        assert any(row[-3:].strip() for row in graph)
 
     drive(steps)
 
@@ -680,14 +700,49 @@ def test_day_types_with_different_targets_have_their_own_lines(drive, data_dir):
     drive(steps)
 
 
-def test_body_fat_comes_from_the_scale_until_theres_an_estimate(
-    drive, settled, data_dir
+@pytest.mark.parametrize(
+    ("widgets", "written"),
+    [
+        pytest.param(
+            ("body_fat", "weight"), lambda day: f"28-32% on {date_of(day)}", id="large"
+        ),
+        pytest.param(
+            ("weight", "body_fat"), lambda day: f"30% {day.day} {day:%b}", id="small"
+        ),
+    ],
+)
+def test_the_newest_estimate_shows_beside_a_better_body_fat(
+    drive, settled, data_dir, widgets, written
 ):
+    show(data_dir, *widgets)
+    day = days_ago(3)
+    with Store(data_dir) as store:
+        store.save(*(WeighIn(date=days_ago(n), weight_kg=80) for n in range(30)))
+        store.save(
+            BodyFat(date=days_ago(20), method="eye", low=40, high=40),
+            BodyFat(date=day, method="eye", low=28, high=32),
+            BodyFat(date=days_ago(5), method="dexa", low=35, high=35),
+        )
+
+    async def steps(pilot):
+        shown = tile(pilot, "body_fat")
+        assert "35.0%" in shown[0]
+        assert written(day) in shown[2]
+        pilot.app.screen.query_one("#body_fat").focus()
+        await pilot.press("enter")
+        chart = pilot.app.screen.query_one("#chart").render().plain
+        assert f"28-32% on {date_of(day)}" in chart
+
+    drive(steps)
+
+
+def test_turning_the_scale_off_uses_the_estimate_instead(drive, settled, data_dir):
     show(data_dir, "weight", "body_fat")
     with Store(data_dir) as store:
         for n in range(10):
             store.save(WeighIn(date=days_ago(n), weight_kg=80))
         log_readings(store, "Bathroom", *[42, 38] * 5)
+        store.save(BodyFat(date=days_ago(4), method="eye", low=30, high=30))
 
     async def steps(pilot):
         shown = tile(pilot, "body_fat")
@@ -699,7 +754,10 @@ def test_body_fat_comes_from_the_scale_until_theres_an_estimate(
             profile.model_copy(update={"scale_body_fat": False})
         )
         await pilot.press("2", "1")
-        assert "%" not in tile(pilot, "body_fat")[0]
+        shown = tile(pilot, "body_fat")
+        assert "30.0%" in shown[0]
+        # It isn't compared with itself.
+        assert not any("30%" in line for line in shown[1:])
 
     drive(steps)
 

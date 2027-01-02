@@ -43,11 +43,14 @@ trendline profile --phase cutting --rate 0.5 --calorie-floor 1500
 
 Protein, fat and carb targets depend on how much of you isn't fat. trendline works that out from the first of these you have:
 
-1. The latest DEXA scan or your own estimate.
+1. Your latest DEXA scan, however old it is, and the weight you've lost or gained since.
 2. The average of your scale's body fat readings over the last 7 days.
-3. Your goal weight.
+3. Your latest estimate by eye, and the weight you've lost or gained since.
+4. Your goal weight.
 
-Home scales vary a lot, and can be a long way out. A DEXA or an estimate takes over from the scale as soon as you log one. To stop using the scale, turn off "Use its body fat" in settings, or run:
+Logging an estimate doesn't change your targets while there's a DEXA or a scale to go by. The Body fat widget and chart show your latest one next to the figure in use, so you can compare them.
+
+Home scales vary a lot, and can be a long way out. If you trust your own estimates more than your scale, turn off "Use its body fat" in settings, or run:
 
 ```sh
 trendline profile --no-scale-body-fat
@@ -118,7 +121,7 @@ Press 1 to 5 to switch screens, or click their names at the top.
 
 1. Home shows this week's targets and how you're doing. Press E to choose which widgets it shows.
 2. Charts shows how your weight, TDEE, food and measurements change over time. The left and right arrow keys move between charts.
-3. Body shows your measurements, and how your scale's body fat readings compare with your latest DEXA or estimate. It can also show clothing sizes.
+3. Body shows your measurements, and how your scale's body fat readings compare with your latest DEXA, or your latest estimate if you haven't had one. It can also show clothing sizes.
 4. Plan has your day types and breaks, and your calories for each day this week.
 5. Log has everything you've entered. Pick a day and press Enter to change it.
 
