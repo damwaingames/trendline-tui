@@ -326,6 +326,17 @@ def mentions_unlogged(records: Records, history: list[Estimate], week: Week) -> 
     )
 
 
+class Kind(NamedTuple):
+    """Every DEXA, scale reading or estimate there is, in date order."""
+
+    method: int
+    days: list[int]
+    # 0 is the scale in settings, even if it has no name. The others are all 1.
+    scales: list[bool]
+    lows: list[float]
+    highs: list[float]
+
+
 class LeanMasses:
     """Lean mass on any day of a history.
 
@@ -338,20 +349,22 @@ class LeanMasses:
     ) -> None:
         self._profile, self._first = profile, history[0].date
         self._trend = [day.weight_kg for day in history]
-        # One for each kind of reading there is, in the order of METHODS.
-        self._kinds: list[tuple[list[dt.date], dict[str, list[Any]]]] = []
         readings = sorted(readings, key=lambda fat: fat.date)
-        for method, code in METHODS.items():
-            if kind := [fat for fat in readings if fat.method == method]:
-                columns: dict[str, list[Any]] = {
-                    "reading_day": [_number(fat.date) for fat in kind],
-                    "reading_method": [code] * len(kind),
-                    # 0 is the scale in settings, even without a name. Others are all 1.
-                    "reading_scale": [fat.device != profile.scale for fat in kind],
-                    "reading_low": [_or_nan(fat.low) for fat in kind],
-                    "reading_high": [_or_nan(fat.high) for fat in kind],
-                }
-                self._kinds.append(([fat.date for fat in kind], columns))
+        kinds = [
+            (code, [fat for fat in readings if fat.method == method])
+            for method, code in METHODS.items()
+        ]
+        self._kinds = [
+            Kind(
+                code,
+                [_number(fat.date) for fat in kind],
+                [fat.device != profile.scale for fat in kind],
+                [_or_nan(fat.low) for fat in kind],
+                [_or_nan(fat.high) for fat in kind],
+            )
+            for code, kind in kinds
+            if kind
+        ]
         self._readings: dict[tuple, BodyFat] = {}
         for fat in readings:
             self._readings.setdefault((fat.date, METHODS[fat.method], fat.span), fat)
@@ -367,8 +380,8 @@ class LeanMasses:
         """
         before = self._trend[: max(0, (now.date - self._first).days)]
         found = None
-        for (dates, columns), day in product(self._kinds, days):
-            count = bisect_right(dates, until)
+        for kind, day in product(self._kinds, days):
+            count = bisect_right(kind.days, _number(until))
             found = tl_lean_mass(
                 first_day=_number(self._first),
                 trend_kg=[*before, now.weight_kg],
@@ -376,7 +389,11 @@ class LeanMasses:
                 lean_loss=self._profile.lean_loss,
                 use_scale=self._profile.scale_body_fat,
                 scale=0,
-                **{name: column[:count] for name, column in columns.items()},
+                reading_day=kind.days[:count],
+                reading_method=[kind.method] * count,
+                reading_scale=kind.scales[:count],
+                reading_low=kind.lows[:count],
+                reading_high=kind.highs[:count],
             )
             if found:
                 break

@@ -164,9 +164,7 @@ def tdee(history: list[Estimate], has_tdee: bool, days: Days) -> Stat:
 def by_eye(readings: list[BodyFat], today: dt.date) -> tuple[str, ...]:
     """The newest estimate by eye there is, as it was logged."""
     found = [
-        (fat.date, fat.span)
-        for fat in readings
-        if fat.method == "eye" and fat.span and fat.date <= today
+        (fat.date, fat.span) for fat in readings if fat.method == "eye" and fat.span
     ]
     if not found:
         return ()
@@ -389,7 +387,7 @@ def read_stats(
     return {
         "weight": weight(history, records.weights, unit, days),
         "tdee": tdee(history, found.has_tdee, days),
-        "body_fat": body_fat(records.profile, history, records.body_fat, days),
+        "body_fat": body_fat(records.profile, history, found.readings, days),
         **food(found, count),
         **{
             name: measurement(name, measured, placed)
