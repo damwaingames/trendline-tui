@@ -90,7 +90,7 @@ def test_clearing_a_macro_empties_only_that_one(drive, settled, data_dir):
 def test_targets_use_a_dexa_and_an_estimate_from_the_app(drive, run, data_dir):
     run("profile", "--height", "170cm", "--age", "40", "--activity", "1.5")
     run("profile", "--formula", "midway", "--phase", "maintenance")
-    run("log", "dexa", "40%", "--date", days_ago(3))
+    run("log", "estimate", "40%", "--date", days_ago(3))
 
     def lean_mass():
         lines = run("targets").output.splitlines()

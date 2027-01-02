@@ -3,6 +3,7 @@
 import datetime as dt
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from operator import attrgetter
 from statistics import fmean
 
@@ -94,6 +95,8 @@ class Stat:
     # Without one, `needs` says why.
     graph: Lines | Bars | None = None
     needs: str = ""
+    # Something to compare it with, on a line of its own. Like the notes, it gets shorter.
+    beside: tuple[str, ...] = ()
 
 
 def days_to(end: dt.date, count: int) -> Days:
@@ -158,6 +161,26 @@ def tdee(history: list[Estimate], has_tdee: bool, days: Days) -> Stat:
     )
 
 
+def by_eye(readings: list[BodyFat], today: dt.date) -> tuple[str, ...]:
+    """The newest estimate by eye there is, as it was logged."""
+    found = [
+        (fat.date, fat.span)
+        for fat in readings
+        if fat.method == "eye" and fat.span and fat.date <= today
+    ]
+    if not found:
+        return ()
+    day, span = found[-1]
+    logged = f"{ends(*span)}% on {date_of(day)}"
+    # There's only room for 14 characters in a small widget.
+    when = f"{day.day} {day:%b}" if (today - day).days < 365 else f"{day.year}"
+    return (
+        f"Your estimate by eye: {logged}",
+        f"By eye: {logged}",
+        f"Eye {fmean(span):.0f}% {when}",
+    )
+
+
 def body_fat(
     profile: Profile, history: list[Estimate], readings: list[BodyFat], days: Days
 ) -> Stat:
@@ -169,11 +192,10 @@ def body_fat(
     if not lean:
         return Stat(title, needs=f"Log {wanted(profile)} to see this.")
 
-    if lean.reading.method != "scale":
-        # Leave out days before the first DEXA or estimate.
-        readings = [reading for reading in readings if reading.method != "scale"]
-
-    masses = LeanMasses(profile, history, readings)
+    # Days before there were any of the kind in use are left out.
+    method = lean.reading.method
+    kind = [reading for reading in readings if reading.method == method]
+    masses = LeanMasses(profile, history, kind)
 
     def share(kg: float, weight_kg: float) -> float:
         return 100 * (1 - kg / weight_kg)
@@ -186,18 +208,20 @@ def body_fat(
         "dexa": (f"{span}, from your DEXA", f"{span} DEXA"),
         "eye": (f"{span}, from your estimate", f"{span} est"),
         "scale": ("your scale's 7-day average", "scale, 7 days"),
-    }[lean.reading.method]
+    }[method]
+    beside = by_eye(readings, days[-1]) if method != "eye" else ()
+    shown = partial(Stat, title, value, notes, beside=beside)
     if now.date < days[0]:
-        return Stat(title, value, notes, needs=last_weighed(now))
+        return shown(needs=last_weighed(now))
     found = {
         day.date: share(then.kg, day.weight_kg)
         for day in history[-len(days) :]
-        if (then := masses.on(day, day.date, day.date))
+        if (then := masses.on(day, day.date, until=day.date))
     }
     if not found:
-        return Stat(title, value, notes, needs="Weigh in again for a graph.")
+        return shown(needs="Weigh in again for a graph.")
     points = [found.get(day) for day in days]
-    return Stat(title, value, notes, graph=Lines(days, points, [], 4))
+    return shown(graph=Lines(days, points, [], 4))
 
 
 @dataclass(frozen=True)

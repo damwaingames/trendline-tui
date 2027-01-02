@@ -7,6 +7,7 @@ dates, names and None.
 import datetime as dt
 from bisect import bisect_right
 from collections.abc import Iterable
+from itertools import product
 from math import isfinite, nan
 from typing import Any, NamedTuple
 
@@ -82,7 +83,8 @@ LIMITS: dict[int, Limit] = {
     TL_LIMIT_TOO_FAST: "too fast",
     TL_LIMIT_FLOOR: "floor",
 }
-METHODS = {"dexa": TL_METHOD_DEXA, "eye": TL_METHOD_EYE, "scale": TL_METHOD_SCALE}
+# The most reliable first. The first that can give an answer is used.
+METHODS = {"dexa": TL_METHOD_DEXA, "scale": TL_METHOD_SCALE, "eye": TL_METHOD_EYE}
 
 
 class Miss(NamedTuple):
@@ -336,41 +338,48 @@ class LeanMasses:
     ) -> None:
         self._profile, self._first = profile, history[0].date
         self._trend = [day.weight_kg for day in history]
+        # One for each kind of reading there is, in the order of METHODS.
+        self._kinds: list[tuple[list[dt.date], dict[str, list[Any]]]] = []
         readings = sorted(readings, key=lambda fat: fat.date)
-        self._dates = [fat.date for fat in readings]
-        self._days = [_number(fat.date) for fat in readings]
-        self._methods = [METHODS[fat.method] for fat in readings]
-        # 0 is the scale in settings, even if it has no name. The others are all 1.
-        self._scales = [fat.device != profile.scale for fat in readings]
-        self._lows = [_or_nan(fat.low) for fat in readings]
-        self._highs = [_or_nan(fat.high) for fat in readings]
+        for method, code in METHODS.items():
+            if kind := [fat for fat in readings if fat.method == method]:
+                columns: dict[str, list[Any]] = {
+                    "reading_day": [_number(fat.date) for fat in kind],
+                    "reading_method": [code] * len(kind),
+                    # 0 is the scale in settings, even without a name. Others are all 1.
+                    "reading_scale": [fat.device != profile.scale for fat in kind],
+                    "reading_low": [_or_nan(fat.low) for fat in kind],
+                    "reading_high": [_or_nan(fat.high) for fat in kind],
+                }
+                self._kinds.append(([fat.date for fat in kind], columns))
         self._readings: dict[tuple, BodyFat] = {}
         for fat in readings:
             self._readings.setdefault((fat.date, METHODS[fat.method], fat.span), fat)
 
     def on(
-        self, now: Estimate, today: dt.date, until: dt.date = dt.date.max
+        self, now: Estimate, *days: dt.date, until: dt.date = dt.date.max
     ) -> LeanMass | None:
-        """From the newest DEXA or estimate, and the weight lost or gained by `now`.
+        """From the most reliable kind of reading there is, up to `until`.
 
-        Without one, it's from the average of their scale's readings over the 7 days up
-        to `today`. Readings after `until` aren't used.
+        With a DEXA or an estimate, that's the newest one and the weight lost or gained
+        by `now`. With their scale, it's the average of its readings over the 7 days up
+        to the first of `days` that has any.
         """
         before = self._trend[: max(0, (now.date - self._first).days)]
-        count = bisect_right(self._dates, until)
-        found = tl_lean_mass(
-            first_day=_number(self._first),
-            trend_kg=[*before, now.weight_kg],
-            today=_number(today),
-            lean_loss=self._profile.lean_loss,
-            use_scale=self._profile.scale_body_fat,
-            scale=0,
-            reading_day=self._days[:count],
-            reading_method=self._methods[:count],
-            reading_scale=self._scales[:count],
-            reading_low=self._lows[:count],
-            reading_high=self._highs[:count],
-        )
+        found = None
+        for (dates, columns), day in product(self._kinds, days):
+            count = bisect_right(dates, until)
+            found = tl_lean_mass(
+                first_day=_number(self._first),
+                trend_kg=[*before, now.weight_kg],
+                today=_number(day),
+                lean_loss=self._profile.lean_loss,
+                use_scale=self._profile.scale_body_fat,
+                scale=0,
+                **{name: column[:count] for name, column in columns.items()},
+            )
+            if found:
+                break
         if found is None:
             return None
         day, (low, high) = _date(found["used_day"]), found["used_range"]

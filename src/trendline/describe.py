@@ -43,7 +43,7 @@ def source(fat: BodyFat) -> str:
 def wanted(profile: Profile) -> str:
     """The body fat to log when there's none to work from."""
     if profile.scale_body_fat:
-        return "a DEXA, an estimate or a scale reading"
+        return "a DEXA, a scale reading or an estimate"
     return "a DEXA or an estimate"
 
 

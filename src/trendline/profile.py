@@ -35,8 +35,9 @@ HELP = {
     "scale": "Your scale and its mode. A new name here starts a new section in the "
     "scale report, so change it after a reset or a change of mode. To rename past "
     "readings too, press R on Body or use trendline scales rename.",
-    "scale_body_fat": "Uses your scale's last 7 days for macros and goals, until you log a "
-    "DEXA or an estimate. Home scales vary a lot.",
+    "scale_body_fat": "Uses your scale's last 7 days for macros and goals, unless you've "
+    "logged a DEXA. Home scales vary a lot, so turn this off if you trust your own "
+    "estimate more.",
     "activity": "1.2 for mostly sitting, up to 1.9 for very active. Only for the "
     "starting TDEE.",
     "formula": "Which starting TDEE guess to use. It isn't used once you've "
@@ -86,7 +87,7 @@ class Profile(BaseModel):
     weight_unit: WeightUnit = "kg"
     measurement_unit: LengthUnit = "cm"
     scale: str = ""
-    # Whether its readings count when there's no DEXA or estimate.
+    # Whether its readings count when there's no DEXA.
     scale_body_fat: bool = True
     activity: Positive | None = None
     formula: Formula | None = None
